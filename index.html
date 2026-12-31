@@ -1,168 +1,137 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Who's the Spy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Who’s the Spy</title>
+<meta name="claude:search" content="A party word game in the style of Spyfall or Undercover. One person creates a game and sends each player a personal link showing a secret word. Spies get a slightly different word.">
 <style>
-* { box-sizing: border-box; }
-body { font-family: Arial, sans-serif; background: linear-gradient(135deg, #ffecd2, #fcb69f); color: #333; margin: 0; padding: 16px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
-.container { text-align: center; padding: 24px; background: white; border-radius: 12px; box-shadow: 0 8px 20px rgba(0,0,0,.1); width: 100%; max-width: 400px; }
-button { background: #c94a2e; color: white; padding: 10px 15px; border: none; border-radius: 6px; cursor: pointer; font-size: 1em; width: 100%; max-width: 220px; margin: 8px auto; display: block; }
-button:hover { background: #ad3d24; }
-input { padding: 8px; margin: 5px auto; border: 1px solid #ccc; border-radius: 6px; font-size: 1em; }
-input.wide { display: block; width: 100%; max-width: 220px; }
-#myWord { font-size: 1.4em; padding: 14px; background: #fff4e3; border-left: 4px solid #ffa45c; border-radius: 6px; margin-top: 10px; }
-.link-box { margin-top: 10px; background: #f5f5f5; padding: 10px; border-radius: 8px; font-size: .85em; word-break: break-all; }
-.link-box button { display: inline-block; width: auto; margin: 6px 4px 0; padding: 7px 12px; }
-.hidden { display: none; }
+:root{color-scheme:light;--bg:#fcc9ab;--card:#fff;--ink:#2d211d;--soft:#fff1e3;--btn:#b8432a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#241714;--card:#33231e;--ink:#fbeee8;--soft:#47312a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#241714;--card:#33231e;--ink:#fbeee8;--soft:#47312a}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;text-align:center}
+main{max-width:400px;margin:0 auto;background:var(--card);border-radius:16px;padding:22px}
+button,.btn{display:inline-block;background:var(--btn);color:#fff;border:0;border-radius:8px;padding:12px 16px;margin:6px 3px;font:inherit;cursor:pointer;text-decoration:none}
+input{font:inherit;padding:10px;border-radius:8px;border:1px solid #999;background:var(--card);color:var(--ink);max-width:100%}
+input[type=number]{width:70px}
+.box{background:var(--soft);border-radius:10px;padding:12px;margin-top:12px;overflow-wrap:anywhere}
+#word{font-size:2em;font-weight:700;min-height:2.6em;display:flex;align-items:center;justify-content:center}
+[hidden]{display:none!important}
 </style>
-<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
 </head>
 <body>
-<div class="container">
-  <h1>Who's the Spy</h1>
-
-  <div id="setup">
-    <label>Players: <input type="number" id="numPlayers" value="4" min="3" max="20" style="width:60px"></label>
-    <label>Spies: <input type="number" id="numSpies" value="1" min="1" style="width:60px"></label>
-    <button id="createBtn">Create game</button>
-    <div id="links"></div>
-    <hr>
-    <input class="wide" type="text" id="gameIdInput" placeholder="Game ID">
-    <input class="wide" type="number" id="playerNumInput" placeholder="Player number">
-    <button id="joinBtn">Join game</button>
-  </div>
-
-  <div id="play" class="hidden">
-    <p id="status">Connecting…</p>
-    <button id="revealBtn" class="hidden">Show my word</button>
-    <div id="myWord" class="hidden"></div>
-    <button id="nextBtn" class="hidden">Next round</button>
-  </div>
-</div>
-
+<main>
+<h1>Who’s the Spy</h1>
+<section id="home">
+  <p><label>Players <input type="number" id="np" value="4" min="3" max="20"></label>
+  <label>Spies <input type="number" id="ns" value="1" min="1"></label></p>
+  <button id="create">Create game</button>
+  <p id="msg" role="alert"></p>
+  <div id="links"></div>
+  <hr>
+  <p>Got a code instead of a link?</p>
+  <input id="code" placeholder="Player code" autocapitalize="off">
+  <button id="join">Join</button>
+</section>
+<section id="play" hidden>
+  <p id="who"></p>
+  <h2 id="round"></h2>
+  <div class="box" id="word"></div>
+  <button id="reveal">Show my word</button>
+  <p>When a round ends, everyone taps Next round. Check that you all see the same round number.</p>
+  <button id="prev">Previous round</button><button id="next">Next round</button>
+</section>
+</main>
 <script>
-const firebaseConfig = {
-  apiKey: "AIzaSyDPISivi6M-4nhCXdRiipjLogTny-zZII8",
-  authDomain: "whos-the-spy1.firebaseapp.com",
-  databaseURL: "https://whos-the-spy1-default-rtdb.firebaseio.com",
-  projectId: "whos-the-spy1",
-  storageBucket: "whos-the-spy1.appspot.com",
-  messagingSenderId: "646903380855",
-  appId: "1:646903380855:web:7b89a6ef8e3250813e3f72"
-};
-
-const wordPairs = [
-  ["AM","PM"],["Khakhra","Thepla"],["Doritos","Lays"],["Makhana","Popcorn"],["Tea","Green Tea"],
-  ["Insta Story","Snap Streak"],["Offline Exam","Online Exam"],["Recharge","WiFi"],["Zomato","Swiggy"],["Socks","Slippers"],
-  ["Subway","Burger King"],["Red Bull","Monster"],["Shampoo","Conditioner"],["Toothpaste","Mouthwash"],["Bed","Sofa"],
-  ["Keyboard","Mouse"],["Netflix & Chill","Prime & Relax"],["Mask","Sanitizer"],["Birthday Cake","Anniversary Cake"],["Tea Break","Lunch Break"],
-  ["Silent Mode","Vibrate Mode"],["Google Meet","Zoom"],["MCQ","Assignment"],["Cricket Bat","Hockey Stick"],["PUBG","Free Fire"],
-  ["Chess","Carrom"],["UNO","Ludo"],["Filter Coffee","Cold Coffee"],["Sweater","Jacket"],["Train Seat","Train Berth"],
-  ["Rickshaw","Cab"],["PhonePe","Paytm"],["Tinder","Bumble"],["Morning Alarm","Snooze Button"],["Chapati","Roti"],
-  ["Ferrari","Lamborghini"],["Fan","AC"],["Keyboard Typing","Voice Typing"],["Emoji 😀","Sticker 🐒"],["Drama Queen","Overthinker"],
-  ["Pencil Box","Geometry Box"],["Shinchan","Doraemon"],["Biryani","Fried Rice"],["Filter","No Filter"],["Reel","Shorts"]
-];
-
+const BASE = location.href.split("#")[0];
+const P = "AM|PM,Khakhra|Thepla,Doritos|Lays,Makhana|Popcorn,Tea|Green Tea,Insta Story|Snap Streak,Offline Exam|Online Exam,Recharge|WiFi,Zomato|Swiggy,Socks|Slippers,Subway|Burger King,Red Bull|Monster,Shampoo|Conditioner,Toothpaste|Mouthwash,Bed|Sofa,Keyboard|Mouse,Netflix & Chill|Prime & Relax,Mask|Sanitizer,Birthday Cake|Anniversary Cake,Tea Break|Lunch Break,Silent Mode|Vibrate Mode,Google Meet|Zoom,MCQ|Assignment,Cricket Bat|Hockey Stick,PUBG|Free Fire,Chess|Carrom,UNO|Ludo,Filter Coffee|Cold Coffee,Sweater|Jacket,Train Seat|Train Berth,Rickshaw|Cab,PhonePe|Paytm,Tinder|Bumble,Morning Alarm|Snooze Button,Chapati|Roti,Ferrari|Lamborghini,Fan|AC,Keyboard Typing|Voice Typing,Emoji 😀|Sticker 🐒,Drama Queen|Overthinker,Pencil Box|Geometry Box,Shinchan|Doraemon,Biryani|Fried Rice,Filter|No Filter,Reel|Shorts".split(",").map(s=>s.split("|"));
 const $ = id => document.getElementById(id);
-const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
-let db, gameId, playerNum, game;
-
-try {
-  firebase.initializeApp(firebaseConfig);
-  db = firebase.database();
-} catch (err) {
-  alert("Could not load Firebase. Check your internet and reload.\n" + err.message);
+ 
+// Same code gives the same random numbers on every phone, so no server is needed
+function rng(text){
+  let a = 2166136261;
+  for (const c of text) a = Math.imul(a ^ c.charCodeAt(0), 16777619);
+  return () => {
+    a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
 }
-
-function fail(err) {
-  console.error(err);
-  alert("Database error: " + err.message + "\nCheck your Firebase Realtime Database rules.");
+function shuffle(n, r){
+  const a = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--){ const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
 }
-
-function newRound(numPlayers, numSpies, round, used) {
-  let free = wordPairs.map((_, i) => i).filter(i => !used.includes(i));
-  if (!free.length) { used = []; free = wordPairs.map((_, i) => i); }
-  const wordIndex = free[Math.floor(Math.random() * free.length)];
-  const spies = [];
-  while (spies.length < numSpies) {
-    const i = Math.floor(Math.random() * numPlayers);
-    if (!spies.includes(i)) spies.push(i);
+let g = null, round = 1;
+ 
+function parse(code){
+  const m = /g-([a-z0-9]+)-(\d+)-(\d+)-(\d+)$/.exec(code.trim().toLowerCase());
+  if (!m) return null;
+  const [seed, n, s, me] = [m[1], +m[2], +m[3], +m[4]];
+  return n >= 3 && n <= 20 && s >= 1 && s * 2 < n && me >= 1 && me <= n ? {seed, n, s, me} : null;
+}
+function hide(){ $("word").textContent = "Hidden"; $("reveal").textContent = "Show my word"; }
+function draw(){
+  $("round").textContent = "Round " + round;
+  $("prev").disabled = round === 1;
+  hide();
+  try { localStorage.setItem("spy-" + g.seed, round); } catch {}
+}
+function join(code){
+  const x = parse(code);
+  if (!x) return false;
+  g = x; round = 1;
+  try { round = +localStorage.getItem("spy-" + g.seed) || 1; } catch {}
+  $("who").textContent = "You are Player " + g.me;
+  $("home").hidden = true; $("play").hidden = false;
+  draw();
+  return true;
+}
+$("reveal").onclick = () => {
+  if ($("word").textContent !== "Hidden") return hide();
+  const order = shuffle(P.length, rng(g.seed));
+  const r = rng(g.seed + ":" + round);
+  const spies = shuffle(g.n, r).slice(0, g.s);
+  const swap = r() < 0.5;
+  const isSpy = spies.includes(g.me - 1);
+  $("word").textContent = P[order[(round - 1) % P.length]][isSpy !== swap ? 1 : 0];
+  $("reveal").textContent = "Hide my word";
+};
+$("next").onclick = () => { round++; draw(); };
+$("prev").onclick = () => { if (round > 1){ round--; draw(); } };
+$("join").onclick = () => { if (!join($("code").value)) $("msg").textContent = "That code is not right. Copy the whole code."; };
+ 
+$("create").onclick = () => {
+  const n = +$("np").value, s = +$("ns").value;
+  $("links").textContent = "";
+  if (!(Number.isInteger(n) && n >= 3 && n <= 20 && Number.isInteger(s) && s >= 1 && s * 2 < n)){
+    $("msg").textContent = "Use 3 to 20 players. Spies must be fewer than half.";
+    return;
   }
-  // swap: either word of the pair can be the spy word
-  return { numPlayers, numSpies, round, wordIndex, spies, swap: Math.random() < 0.5, used: [...used, wordIndex] };
-}
-
-$("createBtn").onclick = () => {
-  const players = parseInt($("numPlayers").value);
-  const spies = parseInt($("numSpies").value);
-  if (!(players >= 3 && players <= 20)) return alert("Choose 3 to 20 players.");
-  if (!(spies >= 1 && spies < players / 2)) return alert("Spies must be at least 1 and fewer than half the players.");
-  if (location.protocol === "file:") return alert("Links will not work from a file on your device. Put this page online first.");
-
-  const id = Math.random().toString(36).slice(2, 8).toUpperCase();
-  db.ref("games/" + id).set(newRound(players, spies, 1, [])).then(() => {
-    const box = $("links");
-    box.innerHTML = `<h3>Game ${id}: send one link to each person</h3><p>Player 1 controls the next round.</p>`;
-    for (let i = 1; i <= players; i++) {
-      const link = `${location.href.split(/[?#]/)[0]}?gameId=${id}&player=${i}`;
-      const div = document.createElement("div");
-      div.className = "link-box";
-      div.innerHTML = `<b>Player ${i}</b><br>${link}<br><button>Copy link</button><button>${i === 1 ? "Open" : "WhatsApp"}</button>`;
-      const [copy, second] = div.querySelectorAll("button");
-      copy.onclick = () => navigator.clipboard.writeText(link)
-        .then(() => copy.textContent = "Copied")
-        .catch(() => prompt("Copy this link:", link));
-      second.onclick = () => window.open(i === 1 ? link : "https://wa.me/?text=" + encodeURIComponent(`Your Who's the Spy link (only for you): ${link}`));
-      box.appendChild(div);
-    }
-  }).catch(fail);
+  $("msg").textContent = "Send each person only their own link. Keep one for yourself.";
+  const seed = Math.random().toString(36).slice(2, 8);
+  for (let i = 1; i <= n; i++){
+    const code = `g-${seed}-${n}-${s}-${i}`;
+    const text = BASE ? `${BASE}#${code}` : code;
+    const d = document.createElement("div");
+    d.className = "box";
+    d.innerHTML = `<b>Player ${i}</b><div></div><button>Copy</button><a class="btn" target="_blank" rel="noopener">WhatsApp</a>`;
+    const t = d.querySelector("div"), b = d.querySelector("button");
+    t.textContent = text;
+    d.querySelector("a").href = "https://wa.me/?text=" + encodeURIComponent("Your secret Who’s the Spy link: " + text);
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; }
+      catch { getSelection().selectAllChildren(t); b.textContent = "Selected, now copy"; }
+    };
+    $("links").appendChild(d);
+  }
 };
-
-function joinGame() {
-  gameId = $("gameIdInput").value.trim().toUpperCase();
-  playerNum = parseInt($("playerNumInput").value);
-  if (!/^[A-Z0-9]+$/.test(gameId) || !(playerNum >= 1)) return alert("Enter the Game ID and your player number.");
-  show("setup", false);
-  show("play");
-  db.ref("games/" + gameId).on("value", snap => {
-    game = snap.val();
-    const ok = game && playerNum <= game.numPlayers;
-    $("status").textContent = ok
-      ? `You are Player ${playerNum}. Round ${game.round}.`
-      : "Game or player not found. Reload and check your link.";
-    show("myWord", false);
-    show("revealBtn", ok);
-    $("revealBtn").textContent = "Show my word";
-    show("nextBtn", ok && playerNum === 1);
-  }, fail);
-}
-$("joinBtn").onclick = joinGame;
-
-// tap to show, tap again to hide
-$("revealBtn").onclick = () => {
-  const hidden = $("myWord").classList.contains("hidden");
-  const pair = wordPairs[game.wordIndex];
-  const isSpy = game.spies.includes(playerNum - 1);
-  $("myWord").textContent = "Your word: " + pair[isSpy !== !!game.swap ? 1 : 0];
-  show("myWord", hidden);
-  $("revealBtn").textContent = hidden ? "Hide my word" : "Show my word";
-};
-
-$("nextBtn").onclick = () => {
-  db.ref("games/" + gameId)
-    .set(newRound(game.numPlayers, game.numSpies, game.round + 1, game.used || []))
-    .catch(fail);
-};
-
-const params = new URLSearchParams(location.search);
-if (db && params.get("gameId") && params.get("player")) {
-  $("gameIdInput").value = params.get("gameId");
-  $("playerNumInput").value = params.get("player");
-  joinGame();
-}
+addEventListener("hashchange", () => join(location.hash.slice(1)));
+join(location.hash.slice(1));
 </script>
 </body>
 </html>
+ 
