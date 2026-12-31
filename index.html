@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Who’s the Spy</title>
-<meta name="claude:search" content="A party word game in the style of Spyfall or Undercover. One person creates a game and sends each player a personal link showing a secret word. Spies are only told that they are the spy.">
+<meta name="claude:search" content="A party word game in the style of Spyfall or Undercover. One person creates a game and sends each player a personal link showing a secret word. Spies get a different, related word and a spy tag.">
 <style>
 :root{color-scheme:light;--bg:#fcc9ab;--card:#fff;--ink:#2d211d;--soft:#fff1e3;--btn:#b8432a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#241714;--card:#33231e;--ink:#fbeee8;--soft:#47312a}}
@@ -24,8 +24,9 @@ input[type=number]{width:70px}
 <main>
 <h1>Who’s the Spy</h1>
 <section id="home">
-  <p><label>Players <input type="number" id="np" value="4" min="3" max="20"></label>
-  <label>Spies <input type="number" id="ns" value="1" min="1"></label></p>
+  <p>Player names, one per line (yours first)</p>
+  <textarea id="names" rows="6" style="width:100%;font:inherit" placeholder="Your name&#10;Friend 1&#10;Friend 2"></textarea>
+  <p><label>Spies <input type="number" id="ns" value="1" min="1"></label></p>
   <button id="create">Create game</button>
   <p id="msg" role="alert"></p>
   <div id="links"></div>
@@ -40,6 +41,7 @@ input[type=number]{width:70px}
   <div class="box" id="word"></div>
   <button id="reveal">Show my word</button>
   <p>When a round ends, everyone taps Next round. Check that you all see the same round number.</p>
+  <div id="vote" class="box" hidden><b>Voting: tap a name once for each vote</b><div id="voteList"></div><button id="result">Show result</button><button id="clear">Clear votes</button><p id="outcome"></p></div>
   <button id="prev">Previous round</button><button id="next">Next round</button>
 </section>
 </main>
@@ -64,19 +66,38 @@ function shuffle(n, r){
   for (let i = n - 1; i > 0; i--){ const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-let g = null, round = 1;
+let g = null, round = 1, votes = [];
+const nameOf = i => g.names[i] || "Player " + (i + 1);
+function spiesNow(){
+  const r = rng(g.seed + ":" + round);
+  return {spies: shuffle(g.n, r).slice(0, g.s), swap: r() < 0.5};
+}
+function drawVotes(){
+  $("voteList").textContent = "";
+  $("outcome").textContent = "";
+  votes.forEach((v, i) => {
+    const b = document.createElement("button");
+    b.textContent = nameOf(i) + ": " + v;
+    b.onclick = () => { if (votes.reduce((a, c) => a + c, 0) < g.n){ votes[i]++; drawVotes(); } };
+    $("voteList").appendChild(b);
+  });
+}
 
 function parse(code){
-  const m = /g-([a-z0-9]+)-(\d+)-(\d+)-(\d+)$/.exec(code.trim().toLowerCase());
+  const [head, ...raw] = code.trim().replace(/^.*#/, "").split("~");
+  let names = [];
+  try { names = raw.map(decodeURIComponent); } catch {}
+  const m = /g-([a-z0-9]+)-(\d+)-(\d+)-(\d+)$/.exec(head.toLowerCase());
   if (!m) return null;
   const [seed, n, s, me] = [m[1], +m[2], +m[3], +m[4]];
-  return n >= 3 && n <= 20 && s >= 1 && s * 2 < n && me >= 1 && me <= n ? {seed, n, s, me} : null;
+  return n >= 3 && n <= 20 && s >= 1 && s * 2 < n && me >= 1 && me <= n ? {seed, n, s, me, names} : null;
 }
 function hide(){ $("word").textContent = "Hidden"; $("reveal").textContent = "Show my word"; }
 function draw(){
   $("round").textContent = "Round " + round;
   $("prev").disabled = round === 1;
   hide();
+  votes = Array(g.n).fill(0); $("vote").hidden = g.me !== 1; drawVotes();
   try { localStorage.setItem("spy-" + g.seed, round); } catch {}
 }
 function join(code){
@@ -84,7 +105,7 @@ function join(code){
   if (!x) return false;
   g = x; round = 1;
   try { round = +localStorage.getItem("spy-" + g.seed) || 1; } catch {}
-  $("who").textContent = "You are Player " + g.me;
+  $("who").textContent = "You are " + nameOf(g.me - 1);
   $("home").hidden = true; $("play").hidden = false;
   draw();
   return true;
@@ -92,34 +113,41 @@ function join(code){
 $("reveal").onclick = () => {
   if ($("word").textContent !== "Hidden") return hide();
   const order = shuffle(P.length, rng(g.seed));
-  const r = rng(g.seed + ":" + round);
-  const spies = shuffle(g.n, r).slice(0, g.s);
-  const swap = r() < 0.5;
+  const {spies, swap} = spiesNow();
   const isSpy = spies.includes(g.me - 1);
-  $("word").textContent = isSpy ? "You are the SPY 🕵️" : P[order[(round - 1) % P.length]][swap ? 1 : 0];
+  $("word").textContent = (isSpy ? "You are the SPY 🕵️ — " : "") + P[order[(round - 1) % P.length]][isSpy !== swap ? 1 : 0];
   $("reveal").textContent = "Hide my word";
+};
+$("clear").onclick = () => { votes.fill(0); drawVotes(); };
+$("result").onclick = () => {
+  const top = Math.max(...votes);
+  const lead = votes.map((v, i) => v === top ? i : -1).filter(i => i >= 0);
+  $("outcome").textContent = !top ? "Add the votes first." : lead.length > 1 ? "It is a tie. Vote again." :
+    nameOf(lead[0]) + (spiesNow().spies.includes(lead[0]) ? " was a SPY!" : " was NOT a spy.");
 };
 $("next").onclick = () => { round++; draw(); };
 $("prev").onclick = () => { if (round > 1){ round--; draw(); } };
 $("join").onclick = () => { if (!join($("code").value)) $("msg").textContent = "That code is not right. Copy the whole code."; };
 
 $("create").onclick = () => {
-  const n = +$("np").value, s = +$("ns").value;
+  const names = $("names").value.split("\n").map(x => x.replace(/~/g, "").trim()).filter(Boolean);
+  const n = names.length, s = +$("ns").value;
   $("links").textContent = "";
   if (!(Number.isInteger(n) && n >= 3 && n <= 20 && Number.isInteger(s) && s >= 1 && s * 2 < n)){
-    $("msg").textContent = "Use 3 to 20 players. Spies must be fewer than half.";
+    $("msg").textContent = "Enter 3 to 20 names. Spies must be fewer than half.";
     return;
   }
   $("msg").textContent = "Send each person only their own link. Keep one for yourself.";
   const seed = Math.random().toString(36).slice(2, 8);
   for (let i = 1; i <= n; i++){
-    const code = `g-${seed}-${n}-${s}-${i}`;
+    const code = `g-${seed}-${n}-${s}-${i}~` + names.map(encodeURIComponent).join("~");
     const text = BASE ? `${BASE}#${code}` : code;
     const d = document.createElement("div");
     d.className = "box";
-    d.innerHTML = `<b>Player ${i}</b><div></div><button>Copy</button><a class="btn" target="_blank" rel="noopener">WhatsApp</a>`;
+    d.innerHTML = `<b></b><div></div><button>Copy</button><a class="btn" target="_blank" rel="noopener">WhatsApp</a>`;
     const t = d.querySelector("div"), b = d.querySelector("button");
     t.textContent = text;
+    d.querySelector("b").textContent = names[i - 1];
     d.querySelector("a").href = "https://wa.me/?text=" + encodeURIComponent("Your secret Who’s the Spy link: " + text);
     b.onclick = async () => {
       try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; }
