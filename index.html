@@ -1,11 +1,10 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Who’s the Spy</title>
-<meta name="claude:search" content="A party word game in the style of Spyfall or Undercover. One person creates a game and sends each player a personal link showing a secret word. Spies get a slightly different word.">
+<meta name="claude:search" content="A party word game in the style of Spyfall or Undercover. One person creates a game and sends each player a personal link showing a secret word. Spies are only told that they are the spy.">
 <style>
 :root{color-scheme:light;--bg:#fcc9ab;--card:#fff;--ink:#2d211d;--soft:#fff1e3;--btn:#b8432a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#241714;--card:#33231e;--ink:#fbeee8;--soft:#47312a}}
@@ -48,7 +47,7 @@ input[type=number]{width:70px}
 const BASE = location.href.split("#")[0];
 const P = "AM|PM,Khakhra|Thepla,Doritos|Lays,Makhana|Popcorn,Tea|Green Tea,Insta Story|Snap Streak,Offline Exam|Online Exam,Recharge|WiFi,Zomato|Swiggy,Socks|Slippers,Subway|Burger King,Red Bull|Monster,Shampoo|Conditioner,Toothpaste|Mouthwash,Bed|Sofa,Keyboard|Mouse,Netflix & Chill|Prime & Relax,Mask|Sanitizer,Birthday Cake|Anniversary Cake,Tea Break|Lunch Break,Silent Mode|Vibrate Mode,Google Meet|Zoom,MCQ|Assignment,Cricket Bat|Hockey Stick,PUBG|Free Fire,Chess|Carrom,UNO|Ludo,Filter Coffee|Cold Coffee,Sweater|Jacket,Train Seat|Train Berth,Rickshaw|Cab,PhonePe|Paytm,Tinder|Bumble,Morning Alarm|Snooze Button,Chapati|Roti,Ferrari|Lamborghini,Fan|AC,Keyboard Typing|Voice Typing,Emoji 😀|Sticker 🐒,Drama Queen|Overthinker,Pencil Box|Geometry Box,Shinchan|Doraemon,Biryani|Fried Rice,Filter|No Filter,Reel|Shorts".split(",").map(s=>s.split("|"));
 const $ = id => document.getElementById(id);
- 
+
 // Same code gives the same random numbers on every phone, so no server is needed
 function rng(text){
   let a = 2166136261;
@@ -66,7 +65,7 @@ function shuffle(n, r){
   return a;
 }
 let g = null, round = 1;
- 
+
 function parse(code){
   const m = /g-([a-z0-9]+)-(\d+)-(\d+)-(\d+)$/.exec(code.trim().toLowerCase());
   if (!m) return null;
@@ -97,13 +96,13 @@ $("reveal").onclick = () => {
   const spies = shuffle(g.n, r).slice(0, g.s);
   const swap = r() < 0.5;
   const isSpy = spies.includes(g.me - 1);
-  $("word").textContent = P[order[(round - 1) % P.length]][isSpy !== swap ? 1 : 0];
+  $("word").textContent = isSpy ? "You are the SPY 🕵️" : P[order[(round - 1) % P.length]][swap ? 1 : 0];
   $("reveal").textContent = "Hide my word";
 };
 $("next").onclick = () => { round++; draw(); };
 $("prev").onclick = () => { if (round > 1){ round--; draw(); } };
 $("join").onclick = () => { if (!join($("code").value)) $("msg").textContent = "That code is not right. Copy the whole code."; };
- 
+
 $("create").onclick = () => {
   const n = +$("np").value, s = +$("ns").value;
   $("links").textContent = "";
@@ -134,4 +133,3 @@ join(location.hash.slice(1));
 </script>
 </body>
 </html>
- 
